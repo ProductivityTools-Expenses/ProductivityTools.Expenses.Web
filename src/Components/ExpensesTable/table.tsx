@@ -1,257 +1,196 @@
-
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import Expense from "../../Objects/Expense";
 import ExpenseTag from "../../Objects/ExpenseTag";
+import Tag from "../../Objects/Tag";
 import * as api from "../../Services/apiService";
-import { arrayBuffer } from "stream/consumers";
-import { useNavigate } from "react-router-dom";
-
+import { SortColumn, SortHeader, useSort } from "../Shared/Table";
+import { fmtDate, fmtMoney, fmtQty } from "../../Tools/format";
 
 interface Props {
-    expenses: Expense[] | undefined,
-    // deleteExpense: (expenseId: number) => void,
-    //editExpense: (expenseId: number) => void,
-    showTags: boolean,
-    refreshCallback: () => void;
+  expenses: Expense[] | undefined;
+  showTags: boolean;
+  refreshCallback: () => void;
 }
-interface ISortedQuery {
-    query: (a: Expense, b: Expense) => number;
 
-}
+const COLUMNS: SortColumn[] = [
+  { key: "name", label: "Name" },
+  { key: "date", label: "Date" },
+  { key: "amount", label: "Qty", numeric: true, className: "hide-sm" },
+  { key: "price", label: "Price", numeric: true, className: "hide-sm" },
+  { key: "value", label: "Value", numeric: true },
+  { key: "additions", label: "Add.", numeric: true, className: "hide-sm" },
+  { key: "deductions", label: "Ded.", numeric: true, className: "hide-sm" },
+  { key: "cost", label: "Cost", numeric: true },
+  { key: "_actions", label: "", sortable: false },
+];
 
 export default function Table({ expenses, showTags, refreshCallback }: Props) {
+  const navigate = useNavigate();
+  const [sort, toggleSort] = useSort("date", "desc", ["name"]);
+  const [tagsByExpenseId, setTagsByExpenseId] = useState<Map<number, Tag[]>>(new Map());
 
-    const navigate = useNavigate();
-    //const [expensesGrouped, setExpensesGrouped] = useState<ExpenseGrouped>({});
-
-    const [expensesSorted, setExpensesSorted] = useState<Expense[]>()
-    const [sortedQuery, setSortedQuery] = useState<ISortedQuery>();
-    const [costAscending, setCostAscending] = useState<boolean>(false);
-    const [nameAscending, setNameAscending] = useState<boolean>(false);
-
-    const [expenseTags, setExpenseTags] = useState<ExpenseTag[]>();
-
-    useEffect(() => {
-        const fetchData = async () => {
-            const expensesIds = expenses?.map(x => x.expenseId);
-            if (expensesIds != undefined && expensesIds != null) {
-                var eids: number[] = expensesIds.filter(n => n) as number[];
-                const data = await api.getTags(eids);
-                setExpenseTags(data);
-            }
-        }
-        fetchData();
-    }, [expenses])
-
-    useEffect(() => {
-
-        const findTags = (expenseid: number | null): ExpenseTag[] | null => {
-            if (expenseid) {
-                var tags = expenseTags?.filter(obj => {
-                    return obj.expenseId == expenseid;
-                })
-                if (tags) { return tags; }
-            }
-            return null;
-        }
-        const assignTags = () => {
-            if (expenseTags && expenseTags.length) {
-                let copyofExpenses = [...expensesSorted as Expense[]]
-                for (var i = 0; i < copyofExpenses?.length; i++) {
-                    //if (copyofExpenses[i].tags == null) {
-                    copyofExpenses[i].tags = new Array();
-                    //}
-                    var tags: ExpenseTag[] | null = findTags(copyofExpenses[i].expenseId);
-                    if (tags) {
-                        for (var j = 0; j < tags.length; j++) {
-                            if (tags[j].tag && tags[j].tag != null) {
-                                copyofExpenses[i].tags?.push(tags[j].tag!);
-                            }
-                        }
-                    }
-                }
-                setExpensesSorted(copyofExpenses);
-            }
-        }
-        assignTags();
-    }, [expenseTags])
-
-    useEffect(() => {
-        if (expenses != undefined) {
-            const data = [...expenses]
-            console.log("data unsorted", data);
-            console.log(sortedQuery)
-            if (sortedQuery != null) {
-                console.log("performing sorting")
-                data?.sort(sortedQuery.query);
-            }
-
-            //data?.sort((a, b) => a.cost ?? 0 - (b.cost ?? 0));
-
-
-
-            // data?.sort((a, b) => {
-            //     if (a.cost != null && b.cost != null) {
-            //         return a.cost - b.cost;
-            //         // return sortedQuery?.query(a, b);
-            //         //return -1;
-            //     }
-            //     else {
-            //         return 0;
-            //     }
-            // })
-
-            console.log("data sorted", data);
-            setExpensesSorted(data);
-        }
-    }, [expenses, sortedQuery, nameAscending, costAscending])
-
-    function toJSONLocal(date: string | null) {
-        if (date == null) {
-            return ""
-        }
-        else {
-            var local = new Date(date);
-            local.setMinutes(local.getMinutes() - local.getTimezoneOffset());
-            return local.toJSON().slice(0, 10);
-        }
-    }
-
-    const deleteExpense = (expenseId: number) => {
-        console.log(expenseId);
-        api.deleteExpense(expenseId);
-        refreshCallback();
+  useEffect(() => {
+    let active = true;
+    const fetchTags = async () => {
+      if (!showTags || !expenses?.length) {
+        setTagsByExpenseId(new Map());
+        return;
+      }
+      const eids = expenses
+        .map((x) => x.expenseId)
+        .filter((id): id is number => id != null);
+      if (!eids.length) return;
+      try {
+        const data: ExpenseTag[] = await api.getTags(eids);
+        if (!active) return;
+        const map = new Map<number, Tag[]>();
+        data?.forEach((et) => {
+          if (et.expenseId != null && et.tag) {
+            const list = map.get(et.expenseId) ?? [];
+            list.push(et.tag);
+            map.set(et.expenseId, list);
+          }
+        });
+        setTagsByExpenseId(map);
+      } catch {
+        // ignore tag fetch failure
+      }
     };
-
-    const editExpense = (expenseId: number) => {
-        console.log(expenseId);
-        navigate("/ExpenseEdit/" + expenseId);
+    fetchTags();
+    return () => {
+      active = false;
     };
+  }, [expenses, showTags]);
 
-    const sortByCost = () => {
-        if (costAscending) {
-            const query: ISortedQuery = {
-                query: (a: Expense, b: Expense) => (a?.cost ?? 0) - (b?.cost ?? 0)
-            }
-            setSortedQuery(query)
-            setCostAscending(false);
-            console.log("ascending");
-        }
-        else {
-            const query: ISortedQuery = {
-                query: (a: Expense, b: Expense) => (b?.cost ?? 0) - (a?.cost ?? 0)
-            }
-            setSortedQuery(query)
-            setCostAscending(true);
-            console.log("descending")
-        }
-    }
+  const sortedExpenses = useMemo(() => {
+    if (!expenses) return [];
+    const dir = sort.dir === "asc" ? 1 : -1;
+    return [...expenses].sort((a, b) => {
+      const va = (a as any)[sort.key];
+      const vb = (b as any)[sort.key];
+      if (typeof va === "number" || typeof vb === "number") {
+        return ((Number(va) || 0) - (Number(vb) || 0)) * dir;
+      }
+      return String(va ?? "").localeCompare(String(vb ?? "")) * dir;
+    });
+  }, [expenses, sort]);
 
-    const sortByName = () => {
-        if (nameAscending) {
-            const query: ISortedQuery = {
-                query: (a: Expense, b: Expense) => (a?.name ?? 0) > (b?.name ?? 0) ? -1 : 1
-            }
-            setSortedQuery(query)
-            setNameAscending(false);
-            console.log("ascending");
-        }
-        else {
-            const query: ISortedQuery = {
-                query: (a: Expense, b: Expense) => (b?.name ?? 0) > (a?.name ?? 0) ? -1 : 1
-            }
-            setSortedQuery(query)
-            setNameAscending(true);
-            console.log("descending")
-        }
-    }
-
-    const navigateToTags = (tagId: number | null) => {
-        console.log("Navigate");
-        navigate("/TagExpensesTable?tagId=" + tagId);
-    }
-
-    return (
-        <table className="expensetable">
-            <thead>
-                <tr>
-                    {/* <th>Bag</th>
-                    <th>Category</th> */}
-                    <th><button onClick={sortByName}>Name</button></th>
-                    <th>Date</th>
-                    <th>Amount</th>
-                    <th>Price</th>
-                    <th>Value</th>
-                    <th>Additions</th>
-                    <th>Deductions</th>
-                    <th><button onClick={sortByCost}>Cost</button></th>
-                    <th>Action</th>
-                    {/* <th>Comment</th>             */}
-                </tr>
-            </thead>
-            <tbody>
-                {expensesSorted &&
-                    expensesSorted.map((x: Expense) => {
-                        return (
-                            <tr key={x.expenseId}>
-                                {/* <td className="bag">{x.bag?.name}</td>
-                                <td className="categoryName">{x.category?.name}</td> */}
-                                <td className="name">{x.name} <br />{x.tags?.map(x => <span>  {showTags && <button className='linkButton' onClick={() => navigateToTags(x.tagId)}> {x.name}</button>} </span>)}</td>
-                                <td className="date">{toJSONLocal(x.date)}</td>
-                                <td className="amount">{x.amount}</td>
-                                <td className="price">{x.price}</td>
-                                <td className="value">{x.value}</td>
-                                <td className="additions">{x.additions}</td>
-                                <td className="deductions">{x.deductions}</td>
-                                <td className="cost">{x.cost?.toFixed(2)}</td>
-                                <td>
-                                    <button
-                                        onClick={(e) => {
-                                            deleteExpense(x.expenseId!);
-                                        }}
-                                    >
-                                        Delete
-                                    </button>
-                                    <button
-                                        onClick={(e) => {
-                                            editExpense(x.expenseId!);
-                                        }}
-                                    >
-                                        edit
-                                    </button>
-                                </td>
-                                {/* <td>{x.comment}</td> */}
-
-                                {/* <td>{x.comment}</td> */}
-                                {/* <td>{x.discount}</td> */}
-                            </tr>
-                        );
-                    })}
-                <tr>
-                    {/* <td><b>Bag</b></td>
-                    <td><b>Category</b></td> */}
-                    <td><b>Name</b></td>
-                    <td><b>Date</b></td>
-                    <td><b>Amount</b></td>
-                    <td><b>Price</b></td>
-                    <td><b> {" "}
-                        {expenses
-                            ?.reduce((accumualtor: number, object: Expense) => {
-                                return accumualtor + object!.value!;
-                            }, 0)
-                            .toFixed(2)}</b></td>
-                    <td><b>Additions</b></td>
-                    <td><b>Deductions</b></td>
-                    <td><b>
-                        {" "}
-                        {expenses
-                            ?.reduce((accumualtor: number, object: Expense) => {
-                                return accumualtor + object!.cost!;
-                            }, 0)
-                            .toFixed(2)}</b>
-                    </td>
-                </tr>
-            </tbody>
-        </table >
+  const totals = useMemo(() => {
+    return (expenses ?? []).reduce(
+      (acc, e) => ({
+        value: acc.value + (e.value ?? 0),
+        additions: acc.additions + (e.additions ?? 0),
+        deductions: acc.deductions + (e.deductions ?? 0),
+        cost: acc.cost + (e.cost ?? 0),
+      }),
+      { value: 0, additions: 0, deductions: 0, cost: 0 }
     );
+  }, [expenses]);
+
+  const handleDelete = async (expenseId: number, name: string | null) => {
+    if (!window.confirm(`Delete expense "${name || "#" + expenseId}"?`)) return;
+    await api.deleteExpense(expenseId);
+    refreshCallback();
+  };
+
+  return (
+    <div className="card card--scroll">
+      <table className="tbl tbl--dense">
+        <thead>
+          <tr>
+            {COLUMNS.map((c) => (
+              <SortHeader key={c.key} col={c} sort={sort} onSort={toggleSort} />
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {sortedExpenses.map((x) => {
+            const rowTags =
+              (x.expenseId != null ? tagsByExpenseId.get(x.expenseId) : undefined) ??
+              x.tags ??
+              [];
+            return (
+              <tr key={x.expenseId} title={x.expenseId != null ? `#${x.expenseId}` : undefined}>
+                <td>
+                  <div className="tbl__strong">{x.name}</div>
+                  {((showTags && rowTags.length > 0) || x.comment) && (
+                    <div className="tag-row">
+                      {showTags &&
+                        rowTags.map((t) => (
+                          <button
+                            key={t.tagId ?? t.name}
+                            type="button"
+                            className="pill pill--tag"
+                            onClick={() => navigate(`/TagExpensesTable?tagId=${t.tagId}`)}
+                          >
+                            #{t.name}
+                          </button>
+                        ))}
+                      {x.comment && (
+                        <span className="tbl__muted" style={{ fontSize: 12 }}>
+                          {x.comment}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </td>
+                <td className="tbl__nowrap tbl__muted">{fmtDate(x.date)}</td>
+                <td className="tbl__num hide-sm">{fmtQty(x.amount)}</td>
+                <td className="tbl__num hide-sm">{fmtMoney(x.price)}</td>
+                <td className="tbl__num">{fmtMoney(x.value)}</td>
+                <td className={`tbl__num hide-sm ${x.additions ? "" : "tbl__muted"}`}>
+                  {x.additions ? `+${fmtMoney(x.additions)}` : "–"}
+                </td>
+                <td className={`tbl__num hide-sm ${x.deductions ? "" : "tbl__muted"}`}>
+                  {x.deductions ? `−${fmtMoney(x.deductions)}` : "–"}
+                </td>
+                <td className="tbl__num tbl__strong">{fmtMoney(x.cost)}</td>
+                <td className="tbl__num tbl__nowrap">
+                  <Link className="tbl__link" to={`/ExpenseEdit/${x.expenseId}`}>
+                    Edit
+                  </Link>
+                  {x.expenseId != null && (
+                    <button
+                      type="button"
+                      className="tbl__link tbl__link--danger"
+                      style={{ marginLeft: 12 }}
+                      onClick={() => handleDelete(x.expenseId!, x.name)}
+                    >
+                      Delete
+                    </button>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+          {sortedExpenses.length === 0 && (
+            <tr>
+              <td colSpan={COLUMNS.length} className="tbl__empty">
+                No expenses found
+              </td>
+            </tr>
+          )}
+        </tbody>
+        {sortedExpenses.length > 0 && (
+          <tfoot>
+            <tr>
+              <td colSpan={2}>Total ({sortedExpenses.length})</td>
+              <td className="hide-sm" />
+              <td className="hide-sm" />
+              <td className="tbl__num">{fmtMoney(totals.value)}</td>
+              <td className="tbl__num hide-sm">
+                {totals.additions ? `+${fmtMoney(totals.additions)}` : "–"}
+              </td>
+              <td className="tbl__num hide-sm">
+                {totals.deductions ? `−${fmtMoney(totals.deductions)}` : "–"}
+              </td>
+              <td className="tbl__num">{fmtMoney(totals.cost)}</td>
+              <td />
+            </tr>
+          </tfoot>
+        )}
+      </table>
+    </div>
+  );
 }

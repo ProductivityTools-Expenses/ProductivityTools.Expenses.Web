@@ -7,23 +7,21 @@ import "./Login.css";
 export default function Login() {
   const [user, loading] = useAuthState(auth);
   const navigate = useNavigate();
+
   useEffect(() => {
-    if (loading) {
-      // maybe trigger a loading screen
-      return;
-    }
-    console.log("Login tsx. user:", user)
-    
-    if (user) navigate("/home");
-  }, [user, loading]);
+    if (loading) return;
+    if (user) navigate("/Home");
+  }, [user, loading, navigate]);
+
   return (
     <div className="login">
       <div className="login__container">
-        <button className="login__btn login__google" onClick={signInWithGoogle}>
+        <h1 className="login__title">PT.Expenses</h1>
+        <p className="login__subtitle">Sign in to manage your expenses</p>
+        <button type="button" className="btn btn--primary" onClick={signInWithGoogle}>
           Login with Google
         </button>
       </div>
     </div>
   );
 }
-

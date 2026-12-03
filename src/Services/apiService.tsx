@@ -5,7 +5,7 @@ import Expense from "../Objects/Expense";
 import Category from "../Objects/Category";
 import Bag from "../Objects/Bag";
 import ExpenseTag from "../Objects/ExpenseTag";
-import { toast } from "react-toastify";
+import { track } from "../Session/activity";
 
 
 async function echo() {
@@ -16,20 +16,11 @@ async function echo() {
 
 
 async function invokeCallWithToast(call: any, pendingMessage: string, successMessage: string) {
-  return toast.promise(invokeCall(call), {
-    pending: pendingMessage ? pendingMessage : "Missing pending message",
-    success: successMessage ? successMessage : "Missing sucesss message",
-    error: {
-      render(data: any) {
-        console.log(data);
-        return (
-          <p>
-            {data.message}[{data.response.data.message}]
-          </p>
-        );
-      },
-    },
-  });
+  return track(
+    invokeCall(call),
+    pendingMessage || "Loading…",
+    successMessage || "Done"
+  );
 }
 
 async function invokeCall(call: any) {

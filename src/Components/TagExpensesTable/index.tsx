@@ -1,108 +1,167 @@
-import { ExpensesTable } from "../ExpensesTable";
-import { Echo } from "../Echo";
-import { logout } from "../../Session/firebase";
-import { useSearchParams, useNavigate } from "react-router-dom"
-import { useEffect, useState } from "react";
-import * as api from '../../Services/apiService'
-import TagsSummary from '../../Objects/TagsSummary'
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import * as api from "../../Services/apiService";
+import TagsSummary from "../../Objects/TagsSummary";
 import Expense from "../../Objects/Expense";
-import Table from "../ExpensesTable/table";
 import Category from "../../Objects/Category";
 import TagGroup from "../../Objects/TagGroup";
+import Table from "../ExpensesTable/table";
+import { fmtMoney } from "../../Tools/format";
 
 export function TagExpensesTable() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const tagId: number = Number(searchParams.get("tagId"));
 
-    let navigate = useNavigate();
+  const [tagsSummary, setTagsSummary] = useState<TagsSummary[]>([]);
+  const [tagGroup, setTagGroup] = useState<TagGroup>();
+  const [tagCategories, setTagCategories] = useState<Category[]>();
+  const [selectedTagId, setSelectedTagId] = useState<number>(tagId);
+  const [expenses, setExpenses] = useState<Expense[]>();
 
+  useEffect(() => {
+    setSelectedTagId(tagId);
+    const fetchData = async () => {
+      const r: TagsSummary[] = (await api.getTagsSummary(tagId)) ?? [];
+      r.sort((a, b) => b.costSum - a.costSum);
+      setTagsSummary(r);
+    };
+    if (tagId) fetchData();
+  }, [tagId]);
 
-    const [searchParams, setSearchParams] = useSearchParams();
-    const [tagsSummary, setTagsSummary] = useState<TagsSummary[]>([]);
-    const [tagGroup, setTagGroup] = useState<TagGroup>();
-    //const [tagGroupName, setTagGroupName] = useState<string>();
-    const [expenses, setExpenses] = useState<Expense[]>()
-    const [tagCategories, setTagCategories] = useState<Category[]>();
+  useEffect(() => {
+    const fetchData = async () => {
+      const r = await api.getTagGroup(tagId);
+      setTagGroup(r);
+    };
+    if (tagId) fetchData();
+  }, [tagId]);
 
-    const tagId: number = Number(searchParams.get('tagId'));
+  useEffect(() => {
+    const fetchData = async () => {
+      if (tagGroup?.tagGroupId) {
+        const r = await api.getCategoriesForTagGroup(tagGroup.tagGroupId);
+        setTagCategories(r);
+      }
+    };
+    fetchData();
+  }, [tagGroup]);
 
-    useEffect(() => {
-        const fetchData = async () => {
-            var r = await api.getTagsSummary(tagId);
-            r.sort((a: TagsSummary, b: TagsSummary) => b.valueSum - a.valueSum);
-            setTagsSummary(r);
-        }
-        fetchData();
-    }, [tagId])
+  const loadExpenses = async (id: number) => {
+    setSelectedTagId(id);
+    const r = await api.getExpensesByTag(id);
+    setExpenses(r);
+  };
 
-    useEffect(() => {
-        const fetchData = async () => {
-            var r = await api.getTagGroup(tagId);
-            console.log("SetTagGroupName", r)
-            setTagGroup(r);
-
-        }
-        fetchData();
-    }, [tagId])
-
-    useEffect(() => {
-        const fetchData = async () => {
-            if (tagGroup?.tagGroupId) {
-                var r = await api.getCategoriesForTagGroup(tagGroup?.tagGroupId);
-                console.log("SetTagGroupName", r)
-                setTagCategories(r);
-            }
-        }
-        fetchData();
-    }, [tagGroup])
-
-
-    const loadExpenses = async (tagId: number) => {
-        var r = await api.getExpensesByTag(tagId);
-        setExpenses(r);
+  useEffect(() => {
+    if (tagId) {
+      loadExpenses(tagId);
     }
+  }, [tagId]);
 
-    return (
-        <div>
-            <span>Tag Id: {tagId}</span><br />
-            <span>Tag group name : {tagGroup?.name}</span>
-            <button onClick={() => navigate(-1)}>Back</button>
-            <table>
-                <tr>
-                    <th>
-                        Name
-                    </th>
-                    <th>
-                        Valuesum
-                    </th>
-                </tr>
-                {tagsSummary.map(x =>
-                    <tr key={x.tagName} >
-                        <td>{x.tagName}</td>
-                        <td align="right"><button onClick={() => loadExpenses(x.tagId)}>{x.valueSum.toLocaleString(undefined, { minimumFractionDigits: 2 }).replace(",", " ")}</button></td>
-                        <td align="right"><button onClick={() => loadExpenses(x.tagId)}>{x.costSum.toLocaleString(undefined, { minimumFractionDigits: 2 }).replace(",", " ")}</button></td>
-                    </tr>
-                )}
-                <tr>
-                    <td>sum</td>
-                    <td>
-                        <b>{tagsSummary
-                            ?.reduce((accumualtor: number, object: TagsSummary) => {
-                                return accumualtor + object!.valueSum!;
-                            }, 0)
-                            .toFixed(2)}</b>
-                    </td>
-                    <td>
-                        <b>{tagsSummary
-                            ?.reduce((accumualtor: number, object: TagsSummary) => {
-                                return accumualtor + object!.costSum!;
-                            }, 0)
-                            .toFixed(2)}</b>
-                    </td>
-                </tr>
-
-            </table>
-            ExpensesDeails:
-            <Table expenses={expenses} showTags={false} refreshCallback={() => { }}></Table>
-
-        </div >
+  const totals = useMemo(() => {
+    return tagsSummary.reduce(
+      (acc, x) => ({
+        valueSum: acc.valueSum + (x.valueSum ?? 0),
+        costSum: acc.costSum + (x.costSum ?? 0),
+      }),
+      { valueSum: 0, costSum: 0 }
     );
+  }, [tagsSummary]);
+
+  const selectedTagName =
+    tagsSummary.find((t) => t.tagId === selectedTagId)?.tagName ?? `#${selectedTagId}`;
+
+  return (
+    <section className="page">
+      <header className="page__header">
+        <div>
+          <button type="button" className="page__back" onClick={() => navigate(-1)}>
+            ← Back
+          </button>
+          <h1 className="page__title">{tagGroup?.name ?? "Tag summary"}</h1>
+          <p className="page__subtitle">
+            {tagsSummary.length} tags · <strong>{fmtMoney(totals.costSum)} PLN</strong> total cost
+            {tagCategories && tagCategories.length > 0 && (
+              <> · Categories: {tagCategories.map((c) => c.name).join(", ")}</>
+            )}
+          </p>
+        </div>
+      </header>
+
+      <div className="cols cols--2">
+        <div className="card">
+          <table className="tbl tbl--dense">
+            <thead>
+              <tr>
+                <th>Tag</th>
+                <th className="tbl__num">Value</th>
+                <th className="tbl__num">Cost</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tagsSummary.map((x) => {
+                const pct =
+                  totals.costSum > 0
+                    ? Math.min(100, Math.round((x.costSum / totals.costSum) * 100))
+                    : 0;
+                const isSelected = x.tagId === selectedTagId;
+                return (
+                  <tr
+                    key={x.tagId}
+                    className={`is-link ${isSelected ? "is-selected-row" : ""}`}
+                    onClick={() => loadExpenses(x.tagId)}
+                  >
+                    <td>
+                      <div className="tbl__strong">#{x.tagName}</div>
+                      <div className="progress">
+                        <span style={{ width: `${pct}%` }} />
+                      </div>
+                    </td>
+                    <td className="tbl__num tbl__muted">{fmtMoney(x.valueSum)}</td>
+                    <td className="tbl__num tbl__strong">
+                      <div>{fmtMoney(x.costSum)}</div>
+                      <div className="tbl__muted" style={{ fontSize: 11.5 }}>
+                        {pct}%
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {tagsSummary.length === 0 && (
+                <tr>
+                  <td colSpan={3} className="tbl__empty">
+                    No tags found
+                  </td>
+                </tr>
+              )}
+            </tbody>
+            {tagsSummary.length > 0 && (
+              <tfoot>
+                <tr>
+                  <td>Total</td>
+                  <td className="tbl__num">{fmtMoney(totals.valueSum)}</td>
+                  <td className="tbl__num">{fmtMoney(totals.costSum)}</td>
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
+
+        <div>
+          <div className="section__head">
+            <div className="section__title-wrap">
+              <h2 className="section__title">Expenses · #{selectedTagName}</h2>
+              <span className="section__meta">{expenses?.length ?? 0} items</span>
+            </div>
+          </div>
+          <Table
+            expenses={expenses}
+            showTags={false}
+            refreshCallback={() => loadExpenses(selectedTagId)}
+          />
+        </div>
+      </div>
+    </section>
+  );
 }

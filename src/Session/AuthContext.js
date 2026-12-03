@@ -1,6 +1,6 @@
 import {createContext, useEffect,useContext, useState} from 'react'
 import {auth} from './firebase'
-import {toast} from 'react-toastify'
+import {report} from './activity'
 import { useNavigate } from "react-router-dom";
 
 
@@ -34,7 +34,7 @@ export function AuthProvider({children}){
                 //localStorage.setItem("AuthContxt, token", token);
                 //localStorage.setItem("AuthContxt, RefreshToken", user.refreshToken);
                console.log("After getIdToken, onIdTokenChanged method invoked and token in the localstorage updated", token);
-                toast("New token saved in local storage")
+                report({ level: 'success', text: 'Auth token updated' })
             }
         })
     }, []);
@@ -48,7 +48,7 @@ export function AuthProvider({children}){
             const user = auth.currentUser;
             if (user) {
               //  console.log("Auth Context, setInterval invoked, getIdToken o user performed");
-                toast(minutes + ' min passed and token refresh invoked')
+                report({ level: 'pending', text: 'Refreshing auth token…' })
                 //true - force refresh
                 await user.getIdToken(true);
                 //console.log(user);
