@@ -5,14 +5,24 @@ import Bag from "../../Objects/Bag";
 
 export function BagsTable() {
   const [bags, setBags] = useState<Bag[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
   const navigate = useNavigate();
 
   useEffect(() => {
+    let active = true;
     const fetchData = async () => {
-      const data = await api.bagsGet();
-      setBags(data ?? []);
+      setLoading(true);
+      try {
+        const data = await api.bagsGet();
+        if (active) setBags(data ?? []);
+      } finally {
+        if (active) setLoading(false);
+      }
     };
     fetchData();
+    return () => {
+      active = false;
+    };
   }, []);
 
   return (
@@ -31,7 +41,8 @@ export function BagsTable() {
         </div>
       </header>
 
-      <div className="card">
+      <div className={`card ${loading ? "is-loading" : ""}`}>
+        {loading && <div className="card__loading-bar" aria-hidden="true" />}
         <table className="tbl">
           <thead>
             <tr>
@@ -61,7 +72,14 @@ export function BagsTable() {
             {bags.length === 0 && (
               <tr>
                 <td colSpan={4} className="tbl__empty">
-                  No bags found
+                  {loading ? (
+                    <span className="loader">
+                      <span className="loader__spinner" />
+                      Loading bags…
+                    </span>
+                  ) : (
+                    "No bags found"
+                  )}
                 </td>
               </tr>
             )}

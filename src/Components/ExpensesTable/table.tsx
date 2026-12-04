@@ -11,6 +11,7 @@ interface Props {
   expenses: Expense[] | undefined;
   showTags: boolean;
   refreshCallback: () => void;
+  loading?: boolean;
 }
 
 const COLUMNS: SortColumn[] = [
@@ -25,7 +26,7 @@ const COLUMNS: SortColumn[] = [
   { key: "_actions", label: "", sortable: false },
 ];
 
-export default function Table({ expenses, showTags, refreshCallback }: Props) {
+export default function Table({ expenses, showTags, refreshCallback, loading = false }: Props) {
   const navigate = useNavigate();
   const [sort, toggleSort] = useSort("date", "desc", ["name"]);
   const [tagsByExpenseId, setTagsByExpenseId] = useState<Map<number, Tag[]>>(new Map());
@@ -95,7 +96,8 @@ export default function Table({ expenses, showTags, refreshCallback }: Props) {
   };
 
   return (
-    <div className="card card--scroll">
+    <div className={`card card--scroll ${loading ? "is-loading" : ""}`}>
+      {loading && <div className="card__loading-bar" aria-hidden="true" />}
       <table className="tbl tbl--dense">
         <thead>
           <tr>
@@ -167,7 +169,14 @@ export default function Table({ expenses, showTags, refreshCallback }: Props) {
           {sortedExpenses.length === 0 && (
             <tr>
               <td colSpan={COLUMNS.length} className="tbl__empty">
-                No expenses found
+                {loading ? (
+                  <span className="loader">
+                    <span className="loader__spinner" />
+                    Loading expenses…
+                  </span>
+                ) : (
+                  "No expenses found"
+                )}
               </td>
             </tr>
           )}

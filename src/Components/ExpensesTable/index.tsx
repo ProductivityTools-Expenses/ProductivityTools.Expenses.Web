@@ -14,6 +14,7 @@ export default interface ExpenseGrouped {
 export function ExpensesTable() {
   const navigate = useNavigate();
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [loadingExpenses, setLoadingExpenses] = useState<boolean>(true);
   const [bags, setBags] = useState<Bag[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [query, setQuery] = useState("");
@@ -53,11 +54,20 @@ export function ExpensesTable() {
   }, [qBagId]);
 
   useEffect(() => {
+    let active = true;
     const fetchExpenses = async () => {
-      const data: Expense[] = (await api.getExpenses(qBagId, qCategoryId)) ?? [];
-      setExpenses(data);
+      setLoadingExpenses(true);
+      try {
+        const data: Expense[] = (await api.getExpenses(qBagId, qCategoryId)) ?? [];
+        if (active) setExpenses(data);
+      } finally {
+        if (active) setLoadingExpenses(false);
+      }
     };
     fetchExpenses();
+    return () => {
+      active = false;
+    };
   }, [qBagId, qCategoryId, forceRefreshCounter]);
 
   const filteredExpenses = useMemo(() => {
@@ -238,7 +248,8 @@ export function ExpensesTable() {
               <span className="section__meta">{summaryRows.length} categories</span>
             </div>
           </div>
-          <div className="card">
+          <div className={`card ${loadingExpenses ? "is-loading" : ""}`}>
+            {loadingExpenses && <div className="card__loading-bar" aria-hidden="true" />}
             <table className="tbl tbl--dense">
               <thead>
                 <tr>
@@ -293,7 +304,17 @@ export function ExpensesTable() {
 
       {Object.keys(expensesGrouped).length === 0 ? (
         <div className="card" style={{ marginTop: 20 }}>
-          <div className="tbl__empty">No expenses found for the selected filter.</div>
+          {loadingExpenses && <div className="card__loading-bar" aria-hidden="true" />}
+          <div className="tbl__empty">
+            {loadingExpenses ? (
+              <span className="loader">
+                <span className="loader__spinner" />
+                Loading expenses…
+              </span>
+            ) : (
+              "No expenses found for the selected filter."
+            )}
+          </div>
         </div>
       ) : (
         Object.entries(expensesGrouped).map(([categoryName, groupItems]) => {
@@ -326,6 +347,7 @@ export function ExpensesTable() {
                 expenses={groupItems}
                 showTags={true}
                 refreshCallback={refreshCallback}
+                loading={loadingExpenses}
               />
             </div>
           );

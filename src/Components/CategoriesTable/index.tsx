@@ -5,14 +5,24 @@ import Category from "../../Objects/Category";
 
 export function CategoriesTable() {
   const [categories, setCategories] = useState<Category[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
   const navigate = useNavigate();
 
   useEffect(() => {
+    let active = true;
     const fetchData = async () => {
-      const data = await api.getCategoriesAll();
-      setCategories(data ?? []);
+      setLoading(true);
+      try {
+        const data = await api.getCategoriesAll();
+        if (active) setCategories(data ?? []);
+      } finally {
+        if (active) setLoading(false);
+      }
     };
     fetchData();
+    return () => {
+      active = false;
+    };
   }, []);
 
   return (
@@ -29,7 +39,8 @@ export function CategoriesTable() {
         </div>
       </header>
 
-      <div className="card">
+      <div className={`card ${loading ? "is-loading" : ""}`}>
+        {loading && <div className="card__loading-bar" aria-hidden="true" />}
         <table className="tbl">
           <thead>
             <tr>
@@ -57,7 +68,14 @@ export function CategoriesTable() {
             {categories.length === 0 && (
               <tr>
                 <td colSpan={3} className="tbl__empty">
-                  No categories found
+                  {loading ? (
+                    <span className="loader">
+                      <span className="loader__spinner" />
+                      Loading categories…
+                    </span>
+                  ) : (
+                    "No categories found"
+                  )}
                 </td>
               </tr>
             )}

@@ -14,19 +14,31 @@ export function TagExpensesTable() {
   const tagId: number = Number(searchParams.get("tagId"));
 
   const [tagsSummary, setTagsSummary] = useState<TagsSummary[]>([]);
+  const [loadingSummary, setLoadingSummary] = useState<boolean>(true);
   const [tagGroup, setTagGroup] = useState<TagGroup>();
   const [tagCategories, setTagCategories] = useState<Category[]>();
   const [selectedTagId, setSelectedTagId] = useState<number>(tagId);
   const [expenses, setExpenses] = useState<Expense[]>();
+  const [loadingExpenses, setLoadingExpenses] = useState<boolean>(true);
 
   useEffect(() => {
     setSelectedTagId(tagId);
+    let active = true;
     const fetchData = async () => {
-      const r: TagsSummary[] = (await api.getTagsSummary(tagId)) ?? [];
-      r.sort((a, b) => b.costSum - a.costSum);
-      setTagsSummary(r);
+      setLoadingSummary(true);
+      try {
+        const r: TagsSummary[] = (await api.getTagsSummary(tagId)) ?? [];
+        r.sort((a, b) => b.costSum - a.costSum);
+        if (active) setTagsSummary(r);
+      } finally {
+        if (active) setLoadingSummary(false);
+      }
     };
     if (tagId) fetchData();
+    else setLoadingSummary(false);
+    return () => {
+      active = false;
+    };
   }, [tagId]);
 
   useEffect(() => {
@@ -49,8 +61,13 @@ export function TagExpensesTable() {
 
   const loadExpenses = async (id: number) => {
     setSelectedTagId(id);
-    const r = await api.getExpensesByTag(id);
-    setExpenses(r);
+    setLoadingExpenses(true);
+    try {
+      const r = await api.getExpensesByTag(id);
+      setExpenses(r);
+    } finally {
+      setLoadingExpenses(false);
+    }
   };
 
   useEffect(() => {
@@ -90,7 +107,8 @@ export function TagExpensesTable() {
       </header>
 
       <div className="cols cols--2">
-        <div className="card">
+        <div className={`card ${loadingSummary ? "is-loading" : ""}`}>
+          {loadingSummary && <div className="card__loading-bar" aria-hidden="true" />}
           <table className="tbl tbl--dense">
             <thead>
               <tr>
@@ -131,7 +149,14 @@ export function TagExpensesTable() {
               {tagsSummary.length === 0 && (
                 <tr>
                   <td colSpan={3} className="tbl__empty">
-                    No tags found
+                    {loadingSummary ? (
+                      <span className="loader">
+                        <span className="loader__spinner" />
+                        Loading tags…
+                      </span>
+                    ) : (
+                      "No tags found"
+                    )}
                   </td>
                 </tr>
               )}
@@ -159,6 +184,7 @@ export function TagExpensesTable() {
             expenses={expenses}
             showTags={false}
             refreshCallback={() => loadExpenses(selectedTagId)}
+            loading={loadingExpenses}
           />
         </div>
       </div>
