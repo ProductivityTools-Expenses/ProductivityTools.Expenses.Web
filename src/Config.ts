@@ -1,21 +1,47 @@
 export const clientScope = "openid profile ProductivityTools.Meetings.API";
 
+export type EnvironmentKey = "prod" | "dev";
+
 export type Config = {
   pathBase: string;
 };
 
-const dev = {
-  //clientId:"ptexpensesprod",
-  pathBase: "http://localhost:5232",
-  //stsAuthority : 'https://identityserver.productivitytools.top:8010/',
-  //clientRoot : 'http://localhost:3000/',
+export const ENVIRONMENTS: Record<EnvironmentKey, { label: string; pathBase: string }> = {
+  prod: {
+    label: "PROD",
+    pathBase: "https://expenses-api.productivitytools.top",
+  },
+  dev: {
+    label: "DEV",
+    pathBase: "http://localhost:5232",
+  },
 };
 
-const prod = {
-  //clientId:"ptexpensesprod",
-  pathBase: "https://expenses-api.productivitytools.top",
-  //stsAuthority : 'https://identityserver.productivitytools.top:8010/',
-  //clientRoot : 'https://meetingsweb.z13.web.core.windows.net/', ddddd
-};
+const STORAGE_KEY = "pt.expenses.env";
 
-export const config: Config = process.env.NODE_ENV === "development" ? dev : prod;
+const defaultEnv: EnvironmentKey =
+  process.env.NODE_ENV === "development" ? "dev" : "prod";
+
+export function getEnvironment(): EnvironmentKey {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === "dev" || saved === "prod") return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return defaultEnv;
+}
+
+export function setEnvironment(env: EnvironmentKey): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, env);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export const config: Config = {
+  get pathBase() {
+    return ENVIRONMENTS[getEnvironment()].pathBase;
+  },
+};

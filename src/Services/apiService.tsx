@@ -1,6 +1,7 @@
 import axios from "axios";
 import { config } from "../Config";
 import { auth } from "../Session/firebase";
+import { getValidToken } from "../Session/tokenService";
 import Expense from "../Objects/Expense";
 import Category from "../Objects/Category";
 import Bag from "../Objects/Bag";
@@ -24,16 +25,9 @@ async function invokeCallWithToast(call: any, pendingMessage: string, successMes
 }
 
 async function invokeCall(call: any) {
-  let token = localStorage.getItem("token");
-  //console.log("token from localstorage", token)
-  const header = { headers: { Authorization: `Bearer ${token}` } };
-  try {
-    const response = call(header);
-    return response;
-  } catch (error) {
-    console.log("Call endpoint");
-    console.log(error);
-  }
+  const token = await getValidToken();
+  const header = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
+  return await call(header);
 }
 
 async function getExpenses(bagId: number | null, categoryId: string | null) {

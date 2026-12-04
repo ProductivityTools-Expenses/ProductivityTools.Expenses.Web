@@ -51,10 +51,41 @@ body {
 .statusbar__left {
   display: flex;
   gap: 18px;
+  align-items: center;
   flex-wrap: wrap;
   color: #E0E0E0;
 }
 .statusbar__error { color: #FF8A80; }
+
+/* environment switcher inside the top status bar */
+.statusbar__env {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, .1);
+}
+.statusbar__env-btn {
+  all: unset;
+  cursor: pointer;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  color: #BDBDBD;
+  transition: background .12s, color .12s;
+}
+.statusbar__env-btn:hover { color: #fff; }
+.statusbar__env-btn.is-active {
+  background: var(--accent);
+  color: #fff;
+}
+.statusbar__env-btn.is-active.is-dev {
+  background: #B45309;
+  color: #fff;
+}
 
 /* latest API activity (replaces toasts) */
 .statusbar__activity {
